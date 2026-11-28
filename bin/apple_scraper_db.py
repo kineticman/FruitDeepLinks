@@ -49,12 +49,15 @@ import requests
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.chrome.service import Service
+from selenium.common.exceptions import TimeoutException
 from webdriver_manager.chrome import ChromeDriverManager
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core.search_terms import DEFAULT_TERMS, KEEP_RUNS, init_stats_schema
 
 SEARCH_URL = "https://tv.apple.com/us/collection/sports/uts.col.search.SE?searchTerm={term}"
+SEARCH_PAGE_LOAD_TIMEOUT = 60
+SEARCH_PAGE_LOAD_RETRIES = 1
 
 # ------------------------------ Paths ------------------------------
 def get_project_root() -> Path:
@@ -409,6 +412,7 @@ def make_driver(headless: bool = False) -> webdriver.Chrome:
         try:
             service = Service(driver_path)
             driver = webdriver.Chrome(service=service, options=opts)
+            driver.set_page_load_timeout(SEARCH_PAGE_LOAD_TIMEOUT)
             return driver
         except Exception as e:
             logger.debug(f"Failed to start with {driver_path}: {e}")
@@ -767,6 +771,32 @@ def get_event_ids_from_page(driver) -> Set[str]:
         pass
     return ids
 
+
+def navigate_search_page(driver, search_term: str, purpose: str = "search") -> None:
+    """Load an Apple Sports search page, retrying once after a renderer timeout."""
+    url = SEARCH_URL.format(term=search_term)
+    for attempt in range(SEARCH_PAGE_LOAD_RETRIES + 1):
+        try:
+            driver.get(url)
+            return
+        except TimeoutException:
+            attempt_number = attempt + 1
+            print(
+                f"[Apple] Search page load timed out after {SEARCH_PAGE_LOAD_TIMEOUT}s "
+                f"({purpose}, term={search_term!r}, attempt {attempt_number}/"
+                f"{SEARCH_PAGE_LOAD_RETRIES + 1})"
+            )
+            # A page-load timeout can leave navigation running. Stop it before
+            # retrying so the next request does not compete with the old load.
+            try:
+                driver.execute_script("window.stop();")
+            except Exception:
+                pass
+            if attempt < SEARCH_PAGE_LOAD_RETRIES:
+                time.sleep(1)
+                continue
+            raise
+
 # ------------------------------ Search Terms ------------------------------
 def default_terms() -> str:
     return ",".join(DEFAULT_TERMS)
@@ -796,7 +826,7 @@ def scrape_search_term(driver, conn: sqlite3.Connection, search_term: str,
     # (uts/v3/shelves/uts.col.search.SE) directly: the page is server-rendered
     # and its search matches differently -- e.g. "formula 1" gives 28 F1
     # sessions on the page but only 5 F1 Academy races from the API.
-    driver.get(SEARCH_URL.format(term=search_term))
+    navigate_search_page(driver, search_term)
     seed_ids = wait_for_search_results(driver)
     print(f"  Found {len(seed_ids)} seed IDs from page")
     
@@ -987,7 +1017,7 @@ def main():
     try:
         # Navigate to establish browser session
         print("\n[Hybrid] Establishing browser session...")
-        driver.get(SEARCH_URL.format(term="all"))
+        navigate_search_page(driver, "all", purpose="browser session setup")
         time.sleep(1.2)
         
         # Load auth tokens
