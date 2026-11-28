@@ -2,7 +2,7 @@
 
 <img src="templates/logo.png" alt="FruitDeepLinks" width="320">
 
-**Universal Sports Streaming Aggregator — v2.4.0**
+**Universal Sports Streaming Aggregator — v2.4.1**
 
 FruitDeepLinks scrapes Apple TV's Sports aggregation API plus 10 regional services to build a unified sports EPG with deeplinks to 24+ streaming apps. Export M3U/XMLTV for Channels DVR, ADBTuner, CC4C, and PrismCast.
 
@@ -29,7 +29,13 @@ FruitDeepLinks creates virtual TV channels in Channels DVR with deeplinks that l
 
 ---
 
-## 🆕 What's New in v2.4.0
+## 🆕 What's New in v2.4.1
+
+### Fixes
+
+- **Apple TV scraper recovery** — page-load hangs now time out after 60 seconds and retry once before failing the refresh
+
+## What's New in v2.4.0
 
 ### Configurable Apple TV Search Terms
 
